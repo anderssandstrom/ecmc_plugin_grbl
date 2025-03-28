@@ -17,20 +17,9 @@ USR_CXXFLAGS += -std=c++17
 OPT_CXXFLAGS_YES = -O3
 
 # dependencies
-ECmasterECMC_VERSION = v1.1.0
 ecmc_VERSION = 10.0
 
-################################################################################
-# THIS RELATES TO THE EtherCAT MASTER LIBRARY
-# IT IS OF PARAMOUNT IMPORTANCE TO LOAD THE PROPER KERNEL MODULE
-# ################################################################################
-#USR_LDFLAGS += -lethercat
-#
-#EC_MASTER_LIB = ${EPICS_MODULES}/ECmasterECMC/${ECmasterECMC_VERSION}/R${EPICSVERSION}/lib/${T_A}
-#USR_LDFLAGS += -Wl,-rpath=${EC_MASTER_LIB}
-#USR_LDFLAGS +=         -L ${EC_MASTER_LIB}
-
-BASE_DIR = ecmc_plugin_motion
+BASE_DIR = ecmc_plugin_grbl
 SRC_DIR = $(BASE_DIR)/src
 DB_DIR =  $(BASE_DIR)/Db
 
