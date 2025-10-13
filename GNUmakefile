@@ -17,7 +17,7 @@ USR_CXXFLAGS += -std=c++17
 OPT_CXXFLAGS_YES = -O3
 
 # dependencies
-ecmc_VERSION = 10.0
+ecmc_VERSION = 11.0
 
 BASE_DIR = ecmc_plugin_grbl
 SRC_DIR = $(BASE_DIR)/src
