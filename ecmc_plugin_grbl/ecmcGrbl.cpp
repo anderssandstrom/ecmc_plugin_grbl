@@ -16,6 +16,7 @@
 
 #include <sstream>
 #include "ecmcGrbl.h"
+#include "ecmcGrblRtBudget.h"
 #include "ecmcPluginClient.h"
 #include "ecmcAsynPortDriver.h"
 #include "ecmcAsynPortDriverUtils.h"
@@ -793,7 +794,7 @@ int  ecmcGrbl::grblRTexecute(int ecmcError) {
     }
 
     setExecute(0);
-    printf("GRBL: ERROR: ecmc 0x%x, plugin 0x%x\n",ecmcError,errorCode_);    
+    // Error is available via grbl_get_error(); avoid console I/O in RT.    
     errorCodeOld_ = errorCode_;
     giveControlToEcmcIfNeeded();
     return errorCode_;
@@ -811,19 +812,28 @@ int  ecmcGrbl::grblRTexecute(int ecmcError) {
   
   preExeAxes();
 
-  double sampleRateMs = 0.0;
-  if(grblInitDone_ && ecmcData_.allEnabled) {
-    while(timeToNextExeMs_ < exeSampleTimeMs_ && sampleRateMs >= 0) {      
-      sampleRateMs = ecmc_grbl_main_rt_thread();
-      if(sampleRateMs > 0){
-        timeToNextExeMs_ += sampleRateMs;
-      } else {
-        timeToNextExeMs_ = 0;  // reset since no more steps..
+  if (grblInitDone_ && ecmcData_.allEnabled &&
+      !grbl_rt::advance(timeToNextExeMs_, exeSampleTimeMs_,
+                        ecmc_grbl_main_rt_thread)) {
+    // Invalid timing or excessive step work: relinquish motion, latch fault.
+    setExecute(0);
+    setHalt(0);
+    setHalt(1);
+    cfgAutoStart_ = 0;
+    const int axes[] = {cfgXAxisId_, cfgYAxisId_, cfgZAxisId_};
+    for (int axis : axes) {
+      if (axis >= 0 && getEcmcAxisTrajSource(axis) == ECMC_DATA_SOURCE_EXTERNAL) {
+        setAxisTrajSource(axis, ECMC_DATA_SOURCE_INTERNAL);
+        stopMotion(axis, 0);
       }
     }
-    if(sampleRateMs >= 0){
-      timeToNextExeMs_-= exeSampleTimeMs_;
+    if (cfgSpindleAxisId_ >= 0) {
+      setAxisTargetVel(cfgSpindleAxisId_, 0);
+      stopMotion(cfgSpindleAxisId_, 0);
     }
+    unrecoverableError_ = 1;
+    errorCode_ = ECMC_PLUGIN_GRBL_GENERAL_ERROR_CODE;
+    return errorCode_;
   }
   //update setpoints
   postExeAxes();
