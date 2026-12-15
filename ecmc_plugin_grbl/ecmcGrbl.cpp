@@ -137,7 +137,7 @@ ecmcGrbl::ecmcGrbl(char* configStr,
   enableDebugPrintouts = cfgDbgMode_;
 
   //Check atleast one valid axis
-  if(cfgXAxisId_<0 && cfgXAxisId_<0 && cfgXAxisId_<0 && cfgSpindleAxisId_<0) {
+  if(cfgXAxisId_<0 && cfgYAxisId_<0 && cfgZAxisId_<0 && cfgSpindleAxisId_<0) {
     throw std::out_of_range("GRBL: ERROR: No valid axis choosen.");
   }
 
@@ -296,7 +296,11 @@ void ecmcGrbl::doWriteWorker() {
         if(cfgDbgMode_){
           printf("GRBL: INFO: auto enable\n");
         }
-        autoEnableAxesSuccess();
+        if (!autoEnableAxesSuccess()) {
+          setExecute(0);
+          writerBusy_ = false;
+          continue;
+        }
       }
       // Write g-code commands
       if(cfgDbgMode_){
@@ -321,6 +325,7 @@ bool ecmcGrbl::applyConfigsSuccess() {
       std::string command = commandRaw.substr(0, commandRaw.find(ECMC_CONFIG_FILE_COMMENT_CHAR));
 
       if(command.length() == 0) {
+        index++;
         continue;
       }
 
@@ -355,7 +360,7 @@ bool ecmcGrbl::autoEnableAxesSuccess() {
   }
 
   int loopCounter = 0;
-  while(!ecmcData_.allEnabled || loopCounter >= 100) {
+  while(!ecmcData_.allEnabled && loopCounter < 100) {
     delay_ms(cfgAutoEnableTimeOutSecs_*10); //*1000/100
     loopCounter++;
   }
@@ -377,6 +382,7 @@ bool ecmcGrbl::WriteGCodeSuccess() {
       std::string command = commandRaw.substr(0, commandRaw.find(ECMC_CONFIG_FILE_COMMENT_CHAR));
       //printf("commandRaw");
       if(command.length() == 0) {
+        grblCommandBufferIndex_++;
         continue;
       }
 
@@ -416,8 +422,7 @@ bool ecmcGrbl::WriteGCodeSuccess() {
 
 void ecmcGrbl::grblWriteCommand(std::string command) {
   // wait for grbl
-  printf("WAIT FOR SPACE IN BUFFER\n");
-  while(serial_get_rx_buffer_available() <= strlen(command.c_str()+1)) {
+  while(serial_get_rx_buffer_available() < command.size()) {
     //printf("WAITING for free in buffer %d %d\n",serial_get_rx_buffer_available(),strlen(command.c_str()+1));
     delay_ms(10);
   }
