@@ -21,6 +21,7 @@
 
 #include "grbl.h"
 #include <epicsMutex.h>
+#include <epicsThread.h>
 
 #define RX_RING_BUFFER (RX_BUFFER_SIZE+1)
 #define TX_RING_BUFFER (TX_BUFFER_SIZE+1)
@@ -80,7 +81,7 @@ uint16_t serial_get_rx_buffer_count()
   }
 
   MUTEX_UNLOCK(serialRxBufferMutex);
-  return (RX_BUFFER_SIZE - (rtail-serial_rx_buffer_head));
+  return (RX_RING_BUFFER - (rtail-serial_rx_buffer_head));
 }
 
 
@@ -150,6 +151,10 @@ void serial_write(uint8_t data) {
 
   // Wait until there is space in the buffer
   while (next_head == serial_tx_buffer_tail) {
+    // Let the consumer drain the buffer; this is the non-RT parser thread.
+    MUTEX_UNLOCK(serialTxBufferMutex);
+    epicsThreadSleep(0.001);
+    MUTEX_LOCK(serialTxBufferMutex);
     // TODO: Restructure st_prep_buffer() calls to be executed here during a long print.
     if (sys_rt_exec_state & EXEC_RESET) {
       MUTEX_UNLOCK(serialTxBufferMutex);
@@ -177,6 +182,10 @@ char ecmc_get_char_from_grbl_tx_buffer()
   MUTEX_LOCK(serialTxBufferMutex);
 
   uint16_t tail = serial_tx_buffer_tail; // Temporary serial_tx_buffer_tail (to optimize for volatile)
+  if (tail == serial_tx_buffer_head) {
+    MUTEX_UNLOCK(serialTxBufferMutex);
+    return 0;
+  }
   char tempChar=0;
   // Send a byte from the buffer
   
@@ -273,10 +282,10 @@ void ecmc_add_char_to_buffer(char data)
         if (next_head == RX_RING_BUFFER) { next_head = 0; }
 
         // Write data to buffer unless it is full.
-        //if (next_head != serial_rx_buffer_tail) {
+        if (next_head != serial_rx_buffer_tail) {
           serial_rx_buffer[serial_rx_buffer_head] = data;
           serial_rx_buffer_head = next_head;
-        //}        
+        }
       }
   }
 }
@@ -285,7 +294,7 @@ void ecmc_add_char_to_buffer(char data)
 void ecmc_write_command_serial(char* line) {
   MUTEX_LOCK(serialRxBufferMutex);
   unsigned int i=0;
-  for(i=0; i<strlen(line);i++) {
+  for(i=0; line[i] != '\0';i++) {
     ecmc_add_char_to_buffer(line[i]);    
   }
   
