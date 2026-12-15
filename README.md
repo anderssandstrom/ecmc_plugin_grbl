@@ -17,17 +17,18 @@ Configure axes and their external trajectory synchronization before loading the 
 
 ```iocsh
 require ecmc_plugin_grbl 0.0.0_test
-epicsEnvSet("ECMC_PLUGIN_CONFIG","DBG_PRINT=0;X_AXIS=1;Y_AXIS=2;AUTO_ENABLE=0;AUTO_START=0;")
-${SCRIPTEXEC} ${ecmccfg_DIR}loadPlugin.cmd, "PLUGIN_ID=0,FILE=${ECMC_PLUGIN_FILNAME},CONFIG='${ECMC_PLUGIN_CONFIG}',REPORT=1"
+epicsEnvSet("GRBL_CONFIG","DBG_PRINT=0;X_AXIS=1;Y_AXIS=2;AUTO_ENABLE=0;AUTO_START=0;")
+${SCRIPTEXEC} ${ecmc_plugin_grbl_DIR}startup.cmd "PLUGIN_ID=0"
 ```
 
-Set `ECMC_PLUGIN_FILNAME` to the installed absolute path of `libecmc_plugin_grbl.so` before loading.
+The plugin startup script loads the library and native enable database. Do not load the database a second time.
 
 | Option | Default | Description |
 |---|---:|---|
 | X_AXIS, Y_AXIS, Z_AXIS | -1 | ECMC axis ID; -1 disables the mapping |
 | SPINDLE_AXIS | -1 | Optional spindle axis ID |
 | DBG_PRINT | 0 | Debug output |
+| ENABLE | 1 | Runtime plugin processing enable |
 | AUTO_ENABLE | 0 | Enable mapped axes before execution |
 | AUTO_START | 0 | Execute automatically at startup |
 
@@ -88,4 +89,4 @@ Historical hardware examples (older ECMC configuration syntax; adapt before use)
 Historical motion plots: [overview](doc/ecmc/example.png), [detail 1](doc/ecmc/example_zoom_1.png), [detail 2](doc/ecmc/example_zoom_2.png).
 
 ### Runtime processing enable
-`ENABLE=0` starts GRBL inactive (default `1`). `grbl_set_enable(1)` activates processing; `grbl_set_enable(0)` requires an idle program and all mapped axes disabled, otherwise returns the busy warning. `grbl_get_enable()` returns the actual state. This is separate from axis enable. Inactive RT callbacks return immediately; startup configuration still runs.
+`ENABLE=0` starts GRBL inactive (default `1`). `grbl_set_enable(1)` activates processing; `grbl_set_enable(0)` requires an idle program and all mapped axes disabled, otherwise returns the busy warning. `grbl_get_enable()` returns the actual state. The native PVs are `${ECMC_PREFIX}Plugin-GRBL0-Enable` and `${ECMC_PREFIX}Plugin-GRBL0-Enable-RB`. This is separate from axis enable. Inactive RT callbacks return immediately; startup configuration still runs.

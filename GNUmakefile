@@ -53,7 +53,7 @@ DBDS   += $(APPSRC_ECMC)/ecmcGrbl.dbd
 #SOURCES += $(foreach d,${SRC_DIR}, $(wildcard $d/*.c) $(wildcard $d/*.cpp))
 HEADERS += $(foreach d,${SRC_DIR}, $(wildcard $d/*.h))
 DBDS += $(foreach d,${SRC_DIR}, $(wildcard $d/*.dbd))
-#SCRIPTS += $(BASE_DIR)/startup.cmd
+SCRIPTS += ./startup.cmd
 #SCRIPTS += $(BASE_DIR)/addMotionObj.cmd
 TEMPLATES += $(wildcard $(DB_DIR)/*.template)
 
