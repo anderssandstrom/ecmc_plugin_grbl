@@ -28,7 +28,7 @@ extern "C" {
  *
  *  \return 0 if success or otherwise an error code.\n
  */
-int createGrbl(char *configStr, int exeSampleTimeMs);
+int createGrbl(char *configStr, double exeSampleTimeMs);
 
 /** \brief prepare for RT\n
   */
