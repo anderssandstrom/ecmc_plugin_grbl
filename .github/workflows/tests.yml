@@ -1,0 +1,13 @@
+name: Tests
+on:
+  push:
+  pull_request:
+jobs:
+  rt-budget:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run regression tests
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror tests/rt_budget.cpp -o /tmp/grbl-rt-budget
+          /tmp/grbl-rt-budget
