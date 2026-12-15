@@ -132,6 +132,12 @@ ecmcGrbl::ecmcGrbl(char* configStr,
   }
   
   parseConfigStr(configStr); // Assigns all configs
+  if (createParam("ENABLE", asynParamInt32, &enableParam_) != asynSuccess ||
+      createParam("ENABLE_RB", asynParamInt32, &enableReadbackParam_) != asynSuccess) {
+    throw std::runtime_error("GRBL: Cannot create enable parameters");
+  }
+  setIntegerParam(enableParam_, getPluginEnable());
+  setIntegerParam(enableReadbackParam_, getPluginEnable());
   
   ecmcData_.xAxis.axisId       = cfgXAxisId_;
   ecmcData_.yAxis.axisId       = cfgYAxisId_;
@@ -793,6 +799,11 @@ void   ecmcGrbl::readEcmcStatus(int ecmcError) {
 
 // grb realtime thread!!!  
 int  ecmcGrbl::grblRTexecute(int ecmcError) {
+  // Consume requests in the ECMC thread, never in the asyn worker.
+  if (enableRequest_.load(std::memory_order_relaxed) >= 0) {
+    const int pending = enableRequest_.exchange(-1);
+    if (pending >= 0) setPluginEnable(pending);
+  }
   if (!pluginEnabled_.load(std::memory_order_relaxed)) return 0;
 
   if((getEcmcEpicsIOCState()!=16 && getEcmcEpicsIOCState()!=29) || !grblInitDone_ || unrecoverableError_) {
@@ -905,6 +916,25 @@ int ecmcGrbl::setPluginEnable(int enable) {
   }
   pluginEnabled_ = false;
   return 0;
+}
+
+asynStatus ecmcGrbl::writeInt32(asynUser *user, epicsInt32 value) {
+  if (user->reason == enableParam_) {
+    if (value != 0 && value != 1) return asynError;
+    setIntegerParam(enableParam_, value);
+    enableRequest_.store(value);
+    return asynSuccess;
+  }
+  if (user->reason == enableReadbackParam_) return asynError;
+  return asynPortDriver::writeInt32(user, value);
+}
+
+asynStatus ecmcGrbl::readInt32(asynUser *user, epicsInt32 *value) {
+  if (user->reason == enableReadbackParam_) {
+    *value = getPluginEnable();
+    return asynSuccess;
+  }
+  return asynPortDriver::readInt32(user, value);
 }
 
 int ecmcGrbl::getPluginEnable() {

@@ -83,6 +83,8 @@ class ecmcGrbl : public asynPortDriver {
   int                      setExecute(int exe);
   int                      setPluginEnable(int enable);
   int                      getPluginEnable();
+  asynStatus writeInt32(asynUser *user, epicsInt32 value) override;
+  asynStatus readInt32(asynUser *user, epicsInt32 *value) override;
   int                      setHalt(int halt);
   int                      setResume(int resume);
   int                      setReset(int reset);
@@ -122,6 +124,9 @@ class ecmcGrbl : public asynPortDriver {
   int                      cfgAutoEnable_;
   int                      cfgAutoStart_;
   std::atomic<bool>        pluginEnabled_{true};
+  std::atomic<int>         enableRequest_{-1};
+  int enableParam_;
+  int enableReadbackParam_;
   std::atomic<bool>        destructs_{false};
   std::thread              mainWorker_;
   std::thread              writeWorker_;

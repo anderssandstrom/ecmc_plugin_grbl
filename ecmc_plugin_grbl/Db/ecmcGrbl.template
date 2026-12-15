@@ -1,0 +1,16 @@
+# Native GRBL enable records. Actual state polled outside RT.
+record(bo,"$(P)Plugin-GRBL0-Enable") {
+  field(DESC,"GRBL processing request")
+  field(DTYP,"asynInt32")
+  field(OUT,"@asyn($(PORT=PLUGIN.GRBL),0,1)ENABLE")
+  field(ZNAM,"Disabled")
+  field(ONAM,"Enabled")
+}
+record(bi,"$(P)Plugin-GRBL0-Enable-RB") {
+  field(DESC,"GRBL processing state")
+  field(DTYP,"asynInt32")
+  field(INP,"@asyn($(PORT=PLUGIN.GRBL),0,1)ENABLE_RB")
+  field(SCAN,".1 second")
+  field(ZNAM,"Disabled")
+  field(ONAM,"Enabled")
+}
