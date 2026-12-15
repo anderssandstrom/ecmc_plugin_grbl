@@ -422,6 +422,10 @@ bool ecmcGrbl::WriteGCodeSuccess() {
 }
 
 void ecmcGrbl::grblWriteCommand(std::string command) {
+  // Both file-loaded and IOC shell commands require a line terminator.
+  if (command.empty() || (command.back() != '\n' && command.back() != '\r')) {
+    command += '\n';
+  }
   // wait for grbl
   while(serial_get_rx_buffer_available() < command.size()) {
     //printf("WAITING for free in buffer %d %d\n",serial_get_rx_buffer_available(),strlen(command.c_str()+1));
