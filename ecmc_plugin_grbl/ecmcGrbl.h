@@ -81,6 +81,8 @@ class ecmcGrbl : public asynPortDriver {
   int                      enterRT();
   int                      grblRTexecute(int ecmcError);              //ecmc rt thread (main)
   int                      setExecute(int exe);
+  int                      setPluginEnable(int enable);
+  int                      getPluginEnable();
   int                      setHalt(int halt);
   int                      setResume(int resume);
   int                      setReset(int reset);
@@ -119,11 +121,12 @@ class ecmcGrbl : public asynPortDriver {
   int                      cfgSpindleAxisId_;
   int                      cfgAutoEnable_;
   int                      cfgAutoStart_;
+  std::atomic<bool>        pluginEnabled_{true};
   std::atomic<bool>        destructs_{false};
   std::thread              mainWorker_;
   std::thread              writeWorker_;
   void                     shutdownWorkers();
-  int                      executeCmd_;
+  std::atomic<int>         executeCmd_{0};
   int                      resetCmd_;
   int                      haltCmd_;
   int                      resumeCmd_;
@@ -139,7 +142,7 @@ class ecmcGrbl : public asynPortDriver {
   bool                     autoStartDone_;
   int                      grblExeCycles_;  
   double                   timeToNextExeMs_;
-  bool                     writerBusy_;
+  std::atomic<bool>        writerBusy_{true};
   double                   spindleAcceleration_;
   int                      cfgAutoEnableTimeOutSecs_;
   int                      unrecoverableError_;

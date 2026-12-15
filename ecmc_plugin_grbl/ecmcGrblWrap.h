@@ -41,6 +41,8 @@ int realtime(int ecmcError);
 /** \brief execute g-code\n
   */
 int setExecute(int exe);
+int setPluginEnable(int enable);
+int getPluginEnable(void);
 
 /** \brief halt motion\n
   */

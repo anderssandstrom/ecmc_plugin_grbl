@@ -76,6 +76,14 @@ int realtime(int ecmcError) {
   return 0;
 }
 
+int setPluginEnable(int enable) {
+  return grbl ? grbl->setPluginEnable(enable) : ECMC_PLUGIN_GRBL_GENERAL_ERROR_CODE;
+}
+
+int getPluginEnable() {
+  return grbl ? grbl->getPluginEnable() : 0;
+}
+
 int setExecute(int exe) {
   if(grbl){
     return grbl->setExecute(exe);
@@ -141,7 +149,7 @@ int resetError() {
 
 int setAllAxesEnable(int enable) { 
   if(grbl){
-    grbl->setAllAxesEnable(enable);
+    return grbl->setAllAxesEnable(enable);
   }
   return 0;
 }

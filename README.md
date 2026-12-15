@@ -86,3 +86,6 @@ g++ -std=c++17 -O2 -Wall -Wextra -Werror tests/rt_budget.cpp -o /tmp/grbl-rt-bud
 Historical hardware examples (older ECMC configuration syntax; adapt before use): [XY](iocsh/test_xy.script), [XY/spindle](iocsh/test_xyspindle.script), [PLC](iocsh/plc/grbl.plc), [G-code](iocsh/plc/gcode.nc), [settings](iocsh/cfg/grbl.cfg).
 
 Historical motion plots: [overview](doc/ecmc/example.png), [detail 1](doc/ecmc/example_zoom_1.png), [detail 2](doc/ecmc/example_zoom_2.png).
+
+### Runtime processing enable
+`ENABLE=0` starts GRBL inactive (default `1`). `grbl_set_enable(1)` activates processing; `grbl_set_enable(0)` requires an idle program and all mapped axes disabled, otherwise returns the busy warning. `grbl_get_enable()` returns the actual state. This is separate from axis enable. Inactive RT callbacks return immediately; startup configuration still runs.

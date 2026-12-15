@@ -145,6 +145,14 @@ static double grbl_set_all_enable(double enable) {
   return setAllAxesEnable(enable);
 }
 
+static double grbl_set_enable(double enable) {
+  return setPluginEnable(enable != 0);
+}
+
+static double grbl_get_enable(void) {
+  return getPluginEnable();
+}
+
 // Register data for plugin so ecmc know what to use
 static struct ecmcPluginData pluginDataDef = {
   // Allways use ECMC_PLUG_VERSION_MAGIC
@@ -154,7 +162,7 @@ static struct ecmcPluginData pluginDataDef = {
   // Description
   .desc = "grbl plugin for use with ecmc.",
   // Option description
-  .optionDesc = "\n    "ECMC_PLUGIN_DBG_PRINT_OPTION_CMD"<1/0>    : Enables/disables printouts from plugin, default = disabled (=0).\n"
+  .optionDesc = "\n      ENABLE=<1/0>: Plugin processing enable, default = 1.\n    "ECMC_PLUGIN_DBG_PRINT_OPTION_CMD"<1/0>    : Enables/disables printouts from plugin, default = disabled (=0).\n"
                 "      "ECMC_PLUGIN_X_AXIS_ID_OPTION_CMD"<axis id>: Ecmc Axis id for use as grbl X axis, default = disabled (=-1).\n"
                 "      "ECMC_PLUGIN_Y_AXIS_ID_OPTION_CMD"<axis id>: Ecmc Axis id for use as grbl Y axis, default = disabled (=-1).\n"
                 "      "ECMC_PLUGIN_Z_AXIS_ID_OPTION_CMD"<axis id>: Ecmc Axis id for use as grbl Z axis, default = disabled (=-1).\n"
@@ -406,7 +414,17 @@ static struct ecmcPluginData pluginDataDef = {
         .funcGenericObj = NULL,
       },
 
-  .funcs[10] = {0},  // last element set all to zero..
+  .funcs[10] = {
+    .funcName = "grbl_set_enable",
+    .funcDesc = "Enable plugin processing; disabling requires idle and disabled axes.",
+    .funcArg1 = grbl_set_enable,
+  },
+  .funcs[11] = {
+    .funcName = "grbl_get_enable",
+    .funcDesc = "Actual plugin processing enable state.",
+    .funcArg0 = grbl_get_enable,
+  },
+  .funcs[12] = {0},
   // PLC consts
   .consts[0] = {0}, // last element set all to zero..
 };

@@ -291,14 +291,14 @@ void ecmcGrbl::doWriteWorker() {
     // All configs done above
     writerBusy_ = false;
     
-    if(cfgAutoStart_) {
+    if(cfgAutoStart_ && pluginEnabled_) {
       setExecute(0);
       setExecute(1);
     }
 
     while(!destructs_) {
       // wait for execute
-      if( !executeCmd_ || !grblInitDone_ || ecmcData_.error) {
+      if( !pluginEnabled_ || !executeCmd_ || !grblInitDone_ || ecmcData_.error) {
         delay_ms(2);
         continue;
       }
@@ -576,6 +576,7 @@ void ecmcGrbl::doMainWorker() {
 }
 
 int ecmcGrbl::setAllAxesEnable(int enable) {
+  if (enable && !pluginEnabled_) return ECMC_PLUGIN_GRBL_BUSY_WARNING_CODE;
 
   if(ecmcData_.xAxis.axisId >= 0) {
      setAxisEnable(ecmcData_.xAxis.axisId, enable);
@@ -792,6 +793,7 @@ void   ecmcGrbl::readEcmcStatus(int ecmcError) {
 
 // grb realtime thread!!!  
 int  ecmcGrbl::grblRTexecute(int ecmcError) {
+  if (!pluginEnabled_.load(std::memory_order_relaxed)) return 0;
 
   if((getEcmcEpicsIOCState()!=16 && getEcmcEpicsIOCState()!=29) || !grblInitDone_ || unrecoverableError_) {
     return 0;
@@ -883,7 +885,34 @@ void ecmcGrbl::postExeAxes() {
 }
 
 // trigg start of g-code
+// Called from the ECMC PLC thread. Disable only when idle and all mapped
+// axes are disabled; never freeze an active trajectory.
+int ecmcGrbl::setPluginEnable(int enable) {
+  if (enable) {
+    if (unrecoverableError_) return ECMC_PLUGIN_GRBL_GENERAL_ERROR_CODE;
+    if (!pluginEnabled_) {
+      timeToNextExeMs_ = 0;
+      pluginEnabled_ = true;
+    }
+    return 0;
+  }
+  if (!pluginEnabled_) return 0;
+  if (getBusy() || executeCmd_) return ECMC_PLUGIN_GRBL_BUSY_WARNING_CODE;
+  const int axes[] = {cfgXAxisId_, cfgYAxisId_, cfgZAxisId_, cfgSpindleAxisId_};
+  for (int axis : axes) {
+    if (axis >= 0 && getEcmcAxisEnabled(axis))
+      return ECMC_PLUGIN_GRBL_BUSY_WARNING_CODE;
+  }
+  pluginEnabled_ = false;
+  return 0;
+}
+
+int ecmcGrbl::getPluginEnable() {
+  return pluginEnabled_ ? 1 : 0;
+}
+
 int ecmcGrbl::setExecute(int exe) {
+  if (exe && !pluginEnabled_) return ECMC_PLUGIN_GRBL_BUSY_WARNING_CODE;
   if(getParserBusy() && exe && !executeCmd_) {
     return ECMC_PLUGIN_GRBL_BUSY_WARNING_CODE;
   }
