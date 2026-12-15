@@ -40,6 +40,8 @@
 #include <stdio.h>
 
 // Define the Grbl system include files. NOTE: Do not alter organization.
+int ecmc_grbl_stopping(void);
+
 #include "grbl_config.h"
 #include "grbl_nuts_bolts.h"
 #include "grbl_settings.h"

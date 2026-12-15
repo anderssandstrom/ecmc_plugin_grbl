@@ -156,7 +156,7 @@ void serial_write(uint8_t data) {
     epicsThreadSleep(0.001);
     MUTEX_LOCK(serialTxBufferMutex);
     // TODO: Restructure st_prep_buffer() calls to be executed here during a long print.
-    if (sys_rt_exec_state & EXEC_RESET) {
+    if (ecmc_grbl_stopping() || (sys_rt_exec_state & EXEC_RESET)) {
       MUTEX_UNLOCK(serialTxBufferMutex);
       return; 
     } // Only check for abort to avoid an endless loop.

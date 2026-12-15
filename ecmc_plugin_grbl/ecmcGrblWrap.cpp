@@ -53,6 +53,7 @@ int createGrbl(char* configStr, double exeSampleTimeMs) {
   catch(std::exception& e) {
     if(grbl) {
       delete grbl;
+      grbl = nullptr;
     }
     printf("Exception: %s. Plugin will unload.\n",e.what());
     return ECMC_PLUGIN_GRBL_GENERAL_ERROR_CODE;
@@ -154,7 +155,9 @@ int getAllAxesEnabled() {
 
 void deleteGrbl() {
   if(grbl) {
-    delete (grbl);
+    ecmcGrbl* instance = grbl;
+    grbl = nullptr;
+    delete instance;
   }
 }
 

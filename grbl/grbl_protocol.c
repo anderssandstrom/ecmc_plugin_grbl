@@ -214,6 +214,7 @@ void protocol_auto_cycle_start()
 void protocol_execute_realtime()
 {
   protocol_exec_rt_system();
+  if (sys.abort) return;
   if (sys.suspend) { protocol_exec_rt_suspend(); }
 }
 
@@ -223,6 +224,7 @@ void protocol_execute_realtime()
 // NOTE: Do not alter this unless you know exactly what you are doing!
 void protocol_exec_rt_system()
 {
+  if (ecmc_grbl_stopping()) { sys.abort = true; return; }
   uint8_t rt_exec; // Temp variable to avoid calling volatile multiple times.
   rt_exec = sys_rt_exec_alarm; // Copy volatile sys_rt_exec_alarm.
   if (rt_exec) { // Enter only if any bit flag is true
@@ -241,7 +243,8 @@ void protocol_exec_rt_system()
         // the user and a GUI time to do what is needed before resetting, like killing the
         // incoming stream. The same could be said about soft limits. While the position is not
         // lost, continued streaming could cause a serious crash if by chance it gets executed.
-      } while (bit_isfalse(sys_rt_exec_state,EXEC_RESET));
+      } while (!ecmc_grbl_stopping() && bit_isfalse(sys_rt_exec_state,EXEC_RESET));
+      if (ecmc_grbl_stopping()) { sys.abort = true; return; }
     }
     system_clear_exec_alarm(); // Clear alarm
   }

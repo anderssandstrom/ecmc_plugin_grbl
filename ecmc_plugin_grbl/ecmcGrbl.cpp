@@ -29,6 +29,10 @@ extern "C" {
 #include "grbl.h"
 }
 
+// Shutdown is polled by the non-RT C parser, including nested waits.
+static std::atomic<bool> grblStopping{false};
+extern "C" int ecmc_grbl_stopping(void) { return grblStopping.load(); }
+
 // Global grbl vars
 int enableDebugPrintouts = 0;
 int stepperInterruptEnable = 0;
@@ -142,16 +146,13 @@ ecmcGrbl::ecmcGrbl(char* configStr,
     throw std::out_of_range("GRBL: ERROR: No valid axis choosen.");
   }
 
-    // Create worker thread for main grbl loop
-  std::string threadname = "ecmc.grbl.main";
-  if(epicsThreadCreate(threadname.c_str(), 0, 32768, f_worker_main, this) == NULL) {
-    throw std::runtime_error("GRBL: ERROR: Failed create worker thread for main().");
-  }
-
-  // Create worker thread for write socket
-  threadname = "ecmc.grbl.write";
-  if(epicsThreadCreate(threadname.c_str(), 0, 32768, f_worker_write, this) == NULL) {
-    throw std::runtime_error("GRBL: ERROR: Failed create worker thread for write().");
+  grblStopping = false;
+  try {
+    mainWorker_ = std::thread(f_worker_main, this);
+    writeWorker_ = std::thread(f_worker_write, this);
+  } catch (...) {
+    shutdownWorkers();
+    throw;
   }
 
   // wait for grblInitDone_!
@@ -169,8 +170,16 @@ ecmcGrbl::ecmcGrbl(char* configStr,
 }
 
 ecmcGrbl::~ecmcGrbl() {
-  // kill worker
-  destructs_ = 1;  // maybe need todo in other way..
+  shutdownWorkers();
+  epicsMutexDestroy(grblConfigBufferMutex_);
+  epicsMutexDestroy(grblCommandBufferMutex_);
+}
+
+void ecmcGrbl::shutdownWorkers() {
+  destructs_ = true;
+  grblStopping = true;
+  if (writeWorker_.joinable()) writeWorker_.join();
+  if (mainWorker_.joinable()) mainWorker_.join();
 }
 
 void ecmcGrbl::parseConfigStr(char *configStr) {
@@ -244,7 +253,7 @@ void ecmcGrbl::doWriteWorker() {
     printf("%s:%s:%d\n",__FILE__,__FUNCTION__,__LINE__);
   }
   
-  for(;;) {
+  while(!destructs_) {
     // Wait for grbl startup string before send comamnds"['$' for help]" 
     // basically flush buffer
   
@@ -252,10 +261,11 @@ void ecmcGrbl::doWriteWorker() {
       printf("GRBL: INFO: Wait for startup\n");
     }
 
-    while (grblReadReply() != ECMC_GRBL_REPLY_START) {
+    while (!destructs_ && grblReadReply() != ECMC_GRBL_REPLY_START) {
         delay_ms(2);
     }
   
+    if (destructs_) return;
     if(cfgDbgMode_){
       printf("GRBL: INFO: Ready for commands\n");
     }
@@ -264,11 +274,12 @@ void ecmcGrbl::doWriteWorker() {
       printf("GRBL: INFO: Wait for IOC state RUN \n");
     }
     // wait for epics state
-    while(getEcmcEpicsIOCState()!=16 && getEcmcEpicsIOCState()!=29) {
+    while(!destructs_ && getEcmcEpicsIOCState()!=16 && getEcmcEpicsIOCState()!=29) {
       delay_ms(2);
     }
     delay_ms(2);
 
+    if (destructs_) return;
     // Write configs (blocks)     
     if(cfgDbgMode_){
       printf("GRBL: INFO: Configuration start\n");
@@ -285,7 +296,7 @@ void ecmcGrbl::doWriteWorker() {
       setExecute(1);
     }
 
-    for(;;) {
+    while(!destructs_) {
       // wait for execute
       if( !executeCmd_ || !grblInitDone_ || ecmcData_.error) {
         delay_ms(2);
@@ -319,7 +330,7 @@ void ecmcGrbl::doWriteWorker() {
 bool ecmcGrbl::applyConfigsSuccess() {
      // Apply configs
     int index = 0;
-    while(index < grblConfigBuffer_.size()) {
+    while(!destructs_ && index < grblConfigBuffer_.size()) {
       epicsMutexLock(grblConfigBufferMutex_);
       std::string commandRaw = grblConfigBuffer_[index];
       epicsMutexUnlock(grblConfigBufferMutex_);
@@ -336,6 +347,7 @@ bool ecmcGrbl::applyConfigsSuccess() {
       // will block untill answer
       grblReplyType replyStat = grblReadReply();
 
+      if (destructs_) return false;
       if(replyStat != ECMC_GRBL_REPLY_OK) {
         errorCode_ = ECMC_PLUGIN_CONFIG_ERROR_CODE;
         printf("GRBL: ERROR: Plugin suspended due to configuration failed on command %s\n",command.c_str());
@@ -361,7 +373,7 @@ bool ecmcGrbl::autoEnableAxesSuccess() {
   }
 
   int loopCounter = 0;
-  while(!ecmcData_.allEnabled && loopCounter < 100) {
+  while(!destructs_ && !ecmcData_.allEnabled && loopCounter < 100) {
     delay_ms(cfgAutoEnableTimeOutSecs_*10); //*1000/100
     loopCounter++;
   }
@@ -373,7 +385,7 @@ bool ecmcGrbl::autoEnableAxesSuccess() {
 
 bool ecmcGrbl::WriteGCodeSuccess() {
   //printf("START WRITE G_CODE!\n");
-  for(;;) {
+  while(!destructs_) {
     //printf("grblCommandBuffer_.size() %d grblCommandBufferIndex_ %d executeCmd_  %d ecmcData_.allEnabled %d\n",grblCommandBuffer_.size(), grblCommandBufferIndex_,executeCmd_ ,ecmcData_.allEnabled);
     if( (grblCommandBuffer_.size() > grblCommandBufferIndex_) 
          && executeCmd_ && ecmcData_.allEnabled) {      
@@ -393,6 +405,7 @@ bool ecmcGrbl::WriteGCodeSuccess() {
       // will block untill answer
       grblReplyType replyStat = grblReadReply();
 
+      if (destructs_) return false;
       if(replyStat != ECMC_GRBL_REPLY_OK) {
         errorCode_ = ECMC_PLUGIN_GRBL_COMMAND_ERROR_CODE;
         // stop motion
@@ -427,10 +440,11 @@ void ecmcGrbl::grblWriteCommand(std::string command) {
     command += '\n';
   }
   // wait for grbl
-  while(serial_get_rx_buffer_available() < command.size()) {
+  while(!destructs_ && serial_get_rx_buffer_available() < command.size()) {
     //printf("WAITING for free in buffer %d %d\n",serial_get_rx_buffer_available(),strlen(command.c_str()+1));
     delay_ms(10);
   }
+  if (destructs_) return;
   ecmc_write_command_serial(strdup(command.c_str()));
   if(cfgDbgMode_){
     printf("GRBL: INFO: Write command (command[%d] = %s)\n",
@@ -443,10 +457,11 @@ void ecmcGrbl::grblWriteCommand(std::string command) {
   std::string reply = "";
 
   // Wait for reply!
-  for(;;) {
-    while(serial_get_tx_buffer_count()==0) {
+  while(!destructs_) {
+    while(!destructs_ && serial_get_tx_buffer_count()==0) {
       delay_ms(1);      
     }
+    if (destructs_) return ECMC_GRBL_REPLY_ERROR;
     char c = ecmc_get_char_from_grbl_tx_buffer();
     reply += c;
     if(c == '\n'&& reply.length() > 1) {

@@ -13,6 +13,8 @@
 #define ECMC_GRBL_H_
 
 #include <stdexcept>
+#include <atomic>
+#include <thread>
 #include "asynPortDriver.h"
 #include "ecmcGrblDefs.h"
 
@@ -117,7 +119,10 @@ class ecmcGrbl : public asynPortDriver {
   int                      cfgSpindleAxisId_;
   int                      cfgAutoEnable_;
   int                      cfgAutoStart_;
-  int                      destructs_;
+  std::atomic<bool>        destructs_{false};
+  std::thread              mainWorker_;
+  std::thread              writeWorker_;
+  void                     shutdownWorkers();
   int                      executeCmd_;
   int                      resetCmd_;
   int                      haltCmd_;
@@ -125,7 +130,7 @@ class ecmcGrbl : public asynPortDriver {
   int                      errorCode_;
   int                      errorCodeOld_;
   double                   exeSampleTimeMs_;
-  int                      grblInitDone_;
+  std::atomic<int>         grblInitDone_{0};
   std::vector<std::string> grblConfigBuffer_;
   epicsMutexId             grblConfigBufferMutex_;
   std::vector<std::string> grblCommandBuffer_;
