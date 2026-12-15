@@ -14,6 +14,7 @@
 #define ECMC_IS_PLUGIN
 
 #include <vector>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 #include "ecmcGrbl.h"
@@ -37,7 +38,10 @@
 static ecmcGrbl*  grbl = NULL;
 static char  portNameBuffer[ECMC_PLUGIN_MAX_PORTNAME_CHARS];
 
-int createGrbl(char* configStr, int exeSampleTimeMs) {
+int createGrbl(char* configStr, double exeSampleTimeMs) {
+  if (!std::isfinite(exeSampleTimeMs) || exeSampleTimeMs <= 0.0) {
+    return ECMC_PLUGIN_GRBL_GENERAL_ERROR_CODE;
+  }
 
   // create asynport name for new object ()
   memset(portNameBuffer, 0, ECMC_PLUGIN_MAX_PORTNAME_CHARS);
