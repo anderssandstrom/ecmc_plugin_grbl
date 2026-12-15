@@ -1,373 +1,88 @@
+# ecmc_plugin_grbl
 
-# ecmc_plugin_grbl: Nc g-code support for ecmc
+Experimental CNC G-code plugin for [ECMC](https://github.com/anderssandstrom/ecmc), based on Grbl 1.1h. It generates external trajectory setpoints for up to three axes (X/Y/Z) and optionally controls a spindle. Intended primarily for development and regression testing, not production CNC control.
 
-ecmc plugin for cnc g-code execution by grbl.
-The plugin supports 3 axes (x,y,z) and spindle.
+## Features and limitations
 
-More info can found in the grbl [readme](README_grbl.md) however not all features are supported.
+- Historically tested: G0/G1 linear moves, G2/G3 arcs, G4 dwell, M3/M4/M5 and spindle speed (S).
+- ECMC owns axis enabling, homing, limits and interlocks. GRBL homing, soft limits, probing and coolant control are not supported by this integration.
+- Other upstream Grbl commands are not necessarily supported or validated. See [upstream documentation](README_grbl.md).
+- Use isolated simulated axes for new tests. Do not change programs while execution is active. Restart the IOC after a fatal plugin fault; runtime unloading is not validated.
 
-# Supported features
+## Configuration
 
-Most, but not all, of the grbl features should be supported but far from all have been tested.
+Build against the same ECMC version used by the IOC. The optional plugin build in [ecmc_podman](https://github.com/anderssandstrom/ecmc_podman/tree/feature/plugin-integration-tests) supports this plugin with `BUILD_ECMC_PLUGINS=1`.
 
-## Grbl features
-grbl v1.1 supports the following features: 
-```
-List of Supported G-Codes in Grbl v1.1:
-  - Non-Modal Commands: G4, G10L2, G10L20, G28, G30, G28.1, G30.1, G53, G92, G92.1
-  - Motion Modes: G0, G1, G2, G3, G38.2, G38.3, G38.4, G38.5, G80
-  - Feed Rate Modes: G93, G94
-  - Unit Modes: G20, G21
-  - Distance Modes: G90, G91
-  - Arc IJK Distance Modes: G91.1
-  - Plane Select Modes: G17, G18, G19
-  - Tool Length Offset Modes: G43.1, G49
-  - Cutter Compensation Modes: G40
-  - Coordinate System Modes: G54, G55, G56, G57, G58, G59
-  - Control Modes: G61
-  - Program Flow: M0, M1, M2, M30*
-  - Coolant Control: M7*, M8, M9
-  - Spindle Control: M3, M4, M5
-  - Valid Non-Command Words: F, I, J, K, L, N, P, R, S, T, X, Y, Z
+Configure axes and their external trajectory synchronization before loading the plugin. Example (adjust the module version, library location and axis IDs for your installation):
+
+```iocsh
+require ecmc_plugin_grbl 0.0.0_test
+epicsEnvSet("ECMC_PLUGIN_CONFIG","DBG_PRINT=0;X_AXIS=1;Y_AXIS=2;AUTO_ENABLE=0;AUTO_START=0;")
+${SCRIPTEXEC} ${ecmccfg_DIR}loadPlugin.cmd, "PLUGIN_ID=0,FILE=${ECMC_PLUGIN_FILNAME},CONFIG='${ECMC_PLUGIN_CONFIG}',REPORT=1"
 ```
 
-## Tested features
+Set `ECMC_PLUGIN_FILNAME` to the installed absolute path of `libecmc_plugin_grbl.so` before loading.
 
-* G0, G1, G2, G3, G4
-* G4
-* M3, M4, M5
-* S
+| Option | Default | Description |
+|---|---:|---|
+| X_AXIS, Y_AXIS, Z_AXIS | -1 | ECMC axis ID; -1 disables the mapping |
+| SPINDLE_AXIS | -1 | Optional spindle axis ID |
+| DBG_PRINT | 0 | Debug output |
+| AUTO_ENABLE | 0 | Enable mapped axes before execution |
+| AUTO_START | 0 | Execute automatically at startup |
 
-## Not supported features
-Some of the grbl features are not suppored (yet).
+At least one axis mapping is required. Enable and reference the axes before commanding motion; use appropriate ECMC limits and GRBL settings.
 
-### Grbl limit switch evaluation
-Limit switches are handled by ecmc. If an limit switch is engaged all control will be taken over by ecmc and the grbl plugin will go into error state.
+### GRBL settings
 
-### Grbl homing sequences
-Homing sequences needs to be handled in ecmc prior to execution of any g-code. This since ecmc handles the limit switches.
+Apply before `iocInit()`:
 
-### Grbl coolant control
-Not supported yet
-
-### Grbl probing 
-Not supported yet
-
-### Grbl Softlimits
-Grbl softlimits are not supported. This should be handled in ecmc.
-
-# Plugin configuration
-
-## Load of plugin
-
-The plugin must be loaded into ecmc with the *loadPlugin.cmd* command.
-Exmaple of loading of plugin
-```
-epicsEnvSet("PLUGIN_VER" ,"develop")
-require ecmc_plugin_grbl $(PLUGIN_VER)
-epicsEnvSet(ECMC_PLUGIN_FILNAME,"/home/pi/epics/base-7.0.5/require/${E3_REQUIRE_VERSION}/siteMods/ecmc_plugin_grbl/$(PLUGIN_VER)/lib/${EPICS_HOST_ARCH=linux-x86_64}/libecmc_plugin_grbl.so")
-epicsEnvSet(ECMC_PLUGIN_CONFIG,"DBG_PRINT=1;X_AXIS=1;Y_AXIS=2;SPINDLE_AXIS=3;AUTO_ENABLE=0;AUTO_START=0;")
-${SCRIPTEXEC} ${ecmccfg_DIR}loadPlugin.cmd, "PLUGIN_ID=0,FILE=${ECMC_PLUGIN_FILNAME},CONFIG='${ECMC_PLUGIN_CONFIG}', REPORT=1"
-```
-The configuration string contains the following configuration commands:
-
-* DBG_PRINT    *1/0: enable/disable debug printouts*
-* X_AXIS       *ecmc axis id that will be used as x-axis*
-* Y_AXIS       *ecmc axis id that will be used as y-axis*
-* Z_AXIS       *ecmc axis id that will be used as z-axis*
-* SPINDLE_AXIS *ecmc axis id that will be used as spindle-axis*
-* AUTO_ENABLE  *1/0: auto enable all configured axis before nc code is triggered*
-* AUTO_START   *1/0: auto start g-code nc program at ioc start*
-
-## ecmc plc functions
-
-### grbl_set_execute(arg0)
-```
- double grbl_set_execute(<exe>) :  Trigg execution of loaded g-code at positive edge of <exe>
+```iocsh
+ecmcGrblLoadConfigFile("./cfg/grbl.cfg",0)
+ecmcGrblAddConfig("$100=1000")
 ```
 
-### grbl_mc_halt(arg0)
-```
-double grbl_mc_halt(<halt>) :  Halt grbl motion at positive edge of <halt>
-```
+Supported settings include $11 junction deviation (mm), $12 arc tolerance (mm), $30/$31 spindle speed limits (RPM), $100–$102 resolution (steps/mm), $110–$112 maximum rate (mm/min), and $120–$122 acceleration (mm/s²). See [settings reference](doc/markdown/settings.md).
 
-### grbl_mc_resume(arg0)
-```
-double grbl_mc_resume(<resume>) : Resume halted grbl motion at positive edge of <resume>
-```
+### G-code
 
-### grbl_get_busy()
-```
-double grbl_get_busy() :  Get grbl system busy (still executing motion code)
-```
-
-### grbl_get_parser_busy()
-```
-double grbl_get_parser_busy() :  Get g-code parser busy.
-```
-
-### grbl_get_code_row_num()
-```
-double grbl_get_code_row_num() :  Get g-code row number currently preparing for exe.
-```
-
-### grbl_get_error()
-```
-double grbl_get_error() :  Get error code.
-```
-
-### grbl_reset_error()
-```
-double grbl_reset_error() :  Reset error.
-```
-
-### grbl_get_all_enabled()
-```
-double grbl_get_all_enabled() :  Get all configured axes enabled.
-```
-
-### grbl_set_all_enable(arg0)
-```
-double grbl_set_all_enable(enable) : Set enable on all configured axes.
-```
-
-# Grbl Configuration
-A subset of the [grbl configuration comamnds](doc/markdown/settings.md) is supported:
-
-```
-* $11 - Junction deviation, mm
-* $12 – Arc tolerance, mm
-* $30 - Max spindle speed, RPM
-* $31 - Min spindle speed, RPM
-* $100, $101 and $102 – [X,Y,Z] steps/mm
-* $110, $111 and $112 – [X,Y,Z] Max rate, mm/min
-* $120, $121, $122 – [X,Y,Z] Acceleration, mm/sec^2
-
-Example: Set Max spindle speed to 1000rpm
-$30=1000
-```
-## Loading of grbl configuration
-
-Loading of grbl configuration can be done by issuing the following iocsh cmds:
-* ecmcGrblLoadConfigFile(*filename*)
-* ecmcGrblAddConfig(*command*)
-
-These commands can only be used before iocInit().
-
-At iocInit() these configurationd will be written to grbl.
-
-### ecmcGrblLoadConfigFile(filename)
-The ecmcGrblLoadConfigFile(*filename*) command loads a file containing grbl configs:
-
-```
-ecmcGrblLoadConfigFile -h
-
-       Use ecmcGrblLoadConfigFile(<filename>,<append>)
-          <filename>             : Filename containg grbl configs.
-          <append>               : 0: clear all current configs in buffer before 
-                                     loading file (default).
-                                 : 1: append commands in file last in buffer. (grbl is not reset)
-
-```
-
-Example:
-```
-ecmcGrblLoadConfigFile("./cfg/grbl.cfg")
-```
-### ecmcGrblAddConfig(command);
-
-The ecmcGrblAddConfig(*command*) adds one configuration command to the configuration buffer:
-
-```
-ecmcGrblAddConfig -h
-
-       Use ecmcGrblAddConfig(<command>)
-          <command>                      : Grbl command.
-
-       Supported grbl comamnds:
-          $11 - Junction deviation, mm
-          $12 – Arc tolerance, mm
-          $30 - Max spindle speed, RPM
-          $31 - Min spindle speed, RPM
-          $100, $101 and $102 – [X,Y,Z] steps/mm
-          $110, $111 and $112 – [X,Y,Z] Max rate, mm/min
-          $120, $121, $122 – [X,Y,Z] Acceleration, mm/sec^2
-
-       Example: Set resolution to 1 micrometer
-        ecmcGrblAddConfig("$100=1000")  
-
-```
-
-Example: Set X acceleration to 100mm/sec²
-```
-ecmcGrblAddConfig("$120=100")
-```
-
-# Grbl programming
-
-Loading of grbl g-code nc programs can be done by issuing the following iocsh cmds:
-* ecmcGrblLoadGCodeFile(*filename*,*append*)
-* ecmcGrblAddCommand(*command*)
-
-## ecmcGrblLoadGCodeFile(filename, append)
-The ecmcGrblLoadGCodeFile(*filename*, *append*) command loads a file containing nc code.
-
-If *append* parameter is set then the code in the file will be appended to any previous added nc code in the program buffer,
-otherwise the nc code program buffer will be cleared before adding the contents of the file.
-
-```
-ecmcGrblLoadGCodeFile -h
-
-       Use ecmcGrblLoadGCodeFile(<filename>,<append>)
-          <filename>             : Filename containg g-code.
-          <append>               : 0: reset grbl, clear all current commands in buffer before 
-                                     loading file (default).
-                                 : 1: append commands in file last in buffer. (grbl is not reset)
-
-```
-
-Example: Load file without append
-```
+```iocsh
 ecmcGrblLoadGCodeFile("./plc/gcode.nc",0)
-```
-
-## ecmcGrblAddCommand(command);
-
-The ecmcGrblAddCommand(*command*) adds one nc command to the program buffer:
-
-```
-ecmcGrblAddCommand -h
-
-       Use ecmcGrblAddCommand(<command>)
-          <command>                      : Grbl command.
-
-```
-
-Example: Add nc g-code command
-```
 ecmcGrblAddCommand("G1X20Y20F360")
 ```
 
-# Test script
+The second file-loading argument is 0 to replace the buffer, 1 to append. Keep individual commands within the serial buffer capacity.
 
-A [test script](test_xyspindle.script) can be found in the iocsh directory.
+## PLC interface
 
-The test script includes the following:
-* Configuration of three axes as [X](iocsh/cfg/x.ax),[Y](iocsh/cfg/y.ax) and [spindle](iocsh/cfg/spindle.ax)
-* Needed sync expression files for [X](iocsh/cfg/x.sax) and [Y](iocsh/cfg/y.sax) (spindle does not need sync file)
-* [Grbl configuration file](iocsh/cfg/grbl.cfg)
-* [Plc file](iocsh/plc/grbl.plc)
-* [Nc g-code file](iocsh/plc/g-code.nc)
+| Function | Description |
+|---|---|
+| grbl_set_execute(exe) | Start execution on rising edge |
+| grbl_mc_halt(halt) | Feed hold on rising edge |
+| grbl_mc_resume(resume) | Resume on rising edge |
+| grbl_get_busy() | Overall motion/parser busy |
+| grbl_get_parser_busy() | Parser busy |
+| grbl_get_code_row_num() | Current command buffer index |
+| grbl_get_error() | Plugin error code |
+| grbl_reset_error() | Clear ordinary plugin error |
+| grbl_get_all_enabled() | All mapped axes enabled |
+| grbl_set_all_enable(enable) | Request enable/disable of mapped axes |
 
-The plc-file is used to enable the configured axes and to retrigger the nc g-code after it has been finalized.
- 
-# Pictures
-Some pictures of x and y actual and setpoints for G0,G1,G2,G4 commands:
-* X = Axis1
-* Y = Axis2
+## Real-time execution
 
-NOTE: The tests are performed on simple belt drive linear axes.
+Parsing and command streaming use worker threads. The ECMC RT callback advances the GRBL step simulation and publishes axis setpoints. Fractional ECMC periods are preserved. The RT step loop has a ceiling of 1024 iterations per cycle; invalid timing or exceeding the ceiling latches a fatal error, requests motion stop and requires an IOC restart. This is a work-count bound, not a measured execution-time guarantee. Shared GRBL state and worker shutdown still have limitations.
 
-## X and Y positions 
-![X and Y positions](doc/ecmc/example.png)
+## Tests and examples
 
-## Detail 1
-![Detail 1](doc/ecmc/example_zoom_1.png)
+Standalone regression tests require only a C++17 compiler:
 
-## Detail 2
-![Detail 2](doc/ecmc/example_zoom_2.png)
-
-# Plugin info
-```
-Plugin info: 
-  Index                = 0
-  Name                 = ecmcPluginGrbl
-  Description          = grbl plugin for use with ecmc.
-  Option description   = 
-    DBG_PRINT=<1/0>    : Enables/disables printouts from plugin, default = disabled (=0).
-      X_AXIS=<axis id>: Ecmc Axis id for use as grbl X axis, default = disabled (=-1).
-      Y_AXIS=<axis id>: Ecmc Axis id for use as grbl Y axis, default = disabled (=-1).
-      Z_AXIS=<axis id>: Ecmc Axis id for use as grbl Z axis, default = disabled (=-1).
-      SPINDLE_AXIS=<axis id>: Ecmc Axis id for use as grbl spindle axis, default = disabled (=-1).
-      AUTO_ENABLE=<1/0>: Auto enable the linked ecmc axes autmatically before start, default = disabled (=0).
-      AUTO_START=<1/0>: Auto start g-code at ecmc start, default = disabled (=0).
-
-  Filename             = /home/pi/epics/base-7.0.5/require/3.4.0/siteMods/ecmc_plugin_grbl/develop/lib/linux-arm/libecmc_plugin_grbl.so
-  Config string        = DBG_PRINT=1;X_AXIS=1;Y_AXIS=2;SPINDLE_AXIS=3;AUTO_ENABLE=0;AUTO_START=0;
-  Version              = 2
-  Interface version    = 65536 (ecmc = 65536)
-     max plc funcs     = 64
-     max plc func args = 10
-     max plc consts    = 64
-  Construct func       = @0xb4f1fb50
-  Enter realtime func  = @0xb4f1fa64
-  Exit realtime func   = @0xb4f1fa30
-  Realtime func        = @0xb4f1fa60
-  Destruct func        = @0xb4f1fa38
-  dlhandle             = @0xbb6f48
-  Plc functions:
-    funcs[00]:
-      Name       = "grbl_set_execute(arg0);"
-      Desc       = double grbl_set_execute(<exe>) :  Trigg execution of loaded g-code at positive edge of <exe>
-      Arg count  = 1
-      func       = @0xb4f1fa68
-    funcs[01]:
-      Name       = "grbl_mc_halt(arg0);"
-      Desc       = double grbl_mc_halt(<halt>) :  Halt grbl motion at positive edge of <halt>
-      Arg count  = 1
-      func       = @0xb4f1fa84
-    funcs[02]:
-      Name       = "grbl_mc_resume(arg0);"
-      Desc       = double grbl_mc_resume(<resume>) : Resume halted grbl motion at positive edge of <resume>
-      Arg count  = 1
-      func       = @0xb4f1faa0
-    funcs[03]:
-      Name       = "grbl_get_busy();"
-      Desc       = double grbl_get_busy() :  Get grbl system busy (still executing motion code)
-      Arg count  = 0
-      func       = @0xb4f1fabc
-    funcs[04]:
-      Name       = "grbl_get_parser_busy();"
-      Desc       = double grbl_get_parser_busy() :  Get g-code parser busy.
-      Arg count  = 0
-      func       = @0xb4f1fad0
-    funcs[05]:
-      Name       = "grbl_get_code_row_num();"
-      Desc       = double grbl_get_code_row_num() :  Get g-code row number currently preparing for exe.
-      Arg count  = 0
-      func       = @0xb4f1fae4
-    funcs[06]:
-      Name       = "grbl_get_error();"
-      Desc       = double grbl_get_error() :  Get error code.
-      Arg count  = 0
-      func       = @0xb4f1fb0c
-    funcs[07]:
-      Name       = "grbl_reset_error();"
-      Desc       = double grbl_reset_error() :  Reset error.
-      Arg count  = 0
-      func       = @0xb4f1faf8
-    funcs[08]:
-      Name       = "grbl_get_all_enabled();"
-      Desc       = double grbl_get_all_enabled() :  Get all configured axes enabled.
-      Arg count  = 0
-      func       = @0xb4f1fb20
-    funcs[09]:
-      Name       = "grbl_set_all_enable(arg0);"
-      Desc       = double grbl_set_all_enable(enable) : Set enable on all configured axes.
-      Arg count  = 1
-      func       = @0xb4f1fb34
-  Plc constants:
+```sh
+g++ -std=c++17 -O2 -Wall -Wextra -Werror tests/rt_budget.cpp -o /tmp/grbl-rt-budget
+/tmp/grbl-rt-budget
 ```
 
-## Todo
-* Add config that executed automatic homing
-* Verify that axes are homed before and g-code is executed
-* Test mc_halt() and mc_resume()
-* Add possablity to stream g-code over epics
-* Test g-codes
-* Improve error handling
-* Add homing to plc file...
-* Cleanup
-* use asynPrint
-* 
- 
+[GitHub Actions](https://github.com/anderssandstrom/ecmc_plugin_grbl/actions) runs these tests. They cover fractional periods, idle behavior, timing accumulation, invalid step intervals and the iteration ceiling; they do not validate full IOC motion or RT latency.
+
+Historical hardware examples (older ECMC configuration syntax; adapt before use): [XY](iocsh/test_xy.script), [XY/spindle](iocsh/test_xyspindle.script), [PLC](iocsh/plc/grbl.plc), [G-code](iocsh/plc/gcode.nc), [settings](iocsh/cfg/grbl.cfg).
+
+Historical motion plots: [overview](doc/ecmc/example.png), [detail 1](doc/ecmc/example_zoom_1.png), [detail 2](doc/ecmc/example_zoom_2.png).
