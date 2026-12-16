@@ -233,6 +233,11 @@ void ecmcGrbl::parseConfigStr(char *configStr) {
         cfgSpindleAxisId_ = atoi(pThisOption);
       }
 
+      // Optional processing enable; preserve the historical enabled default.
+      if (!strncmp(pThisOption, "ENABLE=", 7)) {
+        pluginEnabled_.store(atoi(pThisOption + 7) != 0, std::memory_order_relaxed);
+      }
+
       // ECMC_PLUGIN_AUTO_ENABLE_AT_START_OPTION_CMD
       if (!strncmp(pThisOption, ECMC_PLUGIN_AUTO_ENABLE_AT_START_OPTION_CMD, strlen(ECMC_PLUGIN_AUTO_ENABLE_AT_START_OPTION_CMD))) {
         pThisOption += strlen(ECMC_PLUGIN_AUTO_ENABLE_AT_START_OPTION_CMD);
