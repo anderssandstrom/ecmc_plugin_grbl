@@ -646,7 +646,7 @@ void ecmcGrbl::preExeAxes() {
   preExeAxis(ecmcData_.zAxis,Z_AXIS);
 
   // Kill everything if limit switch violation
-  if(executeCmd_) {
+  if(executeCmd_ || stepperInterruptEnable) {
     giveControlToEcmcIfNeeded();
   }
 }
@@ -661,9 +661,10 @@ void ecmcGrbl::preExeAxis(ecmcAxisStatusData ecmcAxisData, int grblAxisId) {
 
 void ecmcGrbl::giveControlToEcmcIfNeeded() {
 
-  // Give total control to ecmc at negative edge of any limit switch
-  if( (!ecmcData_.allLimitsOK && ecmcData_.allLimitsOKOld) ||
-     (!ecmcData_.errorOld && ecmcData_.error) ) {
+  // An incoming controller fault must stop GRBL, but must not be
+  // converted into a new, latched GRBL limit-switch error.
+  const bool limitViolation = !ecmcData_.allLimitsOK && ecmcData_.allLimitsOKOld;
+  if(limitViolation || (!ecmcData_.errorOld && ecmcData_.error)) {
 
     if(ecmcData_.xAxis.axisId >= 0) {
       if(ecmcData_.xAxis.trajSource == ECMC_DATA_SOURCE_EXTERNAL) {
@@ -697,7 +698,9 @@ void ecmcGrbl::giveControlToEcmcIfNeeded() {
     setHalt(0);
     setHalt(1);
     
-    errorCode_ = ECMC_PLUGIN_LIMIT_SWITCH_VIOLATION_ERROR_CODE;
+    if (limitViolation) {
+      errorCode_ = ECMC_PLUGIN_LIMIT_SWITCH_VIOLATION_ERROR_CODE;
+    }
 
     // Also reset for safety (avoid autoenable)
     cfgAutoStart_         = 0; 
@@ -820,7 +823,7 @@ int  ecmcGrbl::grblRTexecute(int ecmcError) {
   
   // Error handling
   if(((ecmcData_.errorOld == 0 && ecmcData_.error > 0) ||
-     (errorCode_ > 0 && errorCodeOld_ == 0)) && executeCmd_) {
+     (errorCode_ > 0 && errorCodeOld_ == 0)) && (executeCmd_ || stepperInterruptEnable)) {
     setHalt(0);
     setHalt(1);
 
@@ -839,7 +842,7 @@ int  ecmcGrbl::grblRTexecute(int ecmcError) {
 
   // auto start
   if (!autoStartDone_) {
-    if(cfgAutoStart_) {
+    if(cfgAutoStart_ && !ecmcData_.error && !errorCode_) {
       setExecute(1);
       autoStartDone_ = 1;
     }
